@@ -1,0 +1,142 @@
+# uitest — Playwright 호환 UI 테스트 자동화 프레임워크
+
+## 프로젝트 개요
+이 프로젝트는 Playwright를 사용할 수 없는 환경에서
+Playwright와 동일한 테스트 문법을 제공하는 커스텀 테스트 프레임워크입니다.
+내부 엔진은 Puppeteer를 사용하며, 테스트 러너는 Vitest입니다.
+테스트 작성자는 Playwright 문법 그대로 테스트를 작성할 수 있어야 합니다.
+
+## 기술 스택
+- 테스트 엔진: Puppeteer (Chromium 자동 다운로드 비활성화)
+- 테스트 러너: Vitest
+- 언어: JavaScript (ES Module)
+- 브라우저: 시스템에 설치된 Chrome 또는 Edge 사용
+
+## 브라우저 실행 경로 (Windows 기준)
+- Chrome: C:\Program Files\Google\Chrome\Application\chrome.exe
+- Edge:   C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+- 기본값은 Edge로 설정하고, Chrome을 우선 탐색 후 없으면 Edge 사용
+
+## 프로젝트 폴더 구조
+```
+uitest/
+├── .cursorrules           ← 현재 파일
+├── package.json
+├── vitest.config.js
+├── src/
+│   └── core/
+│       ├── browser.js     ← Puppeteer 브라우저 실행/종료 관리
+│       ├── page.js        ← Playwright page API 호환 구현
+│       ├── locator.js     ← page.locator() 구현
+│       ├── expect.js      ← expect().toBeVisible() 등 검증 구현
+│       └── fixtures.js    ← beforeEach/afterEach 공통 브라우저 셋업
+├── pages/                 ← 화면별 Page Object Model 클래스
+│   └── (화면명)Page.js
+├── tests/                 ← 화면별 테스트 스크립트
+│   └── (화면명).spec.js
+└── reports/               ← 테스트 결과 HTML 리포트 저장
+```
+
+## 구현해야 할 Playwright 호환 API 목록
+
+### page 객체
+- page.goto(url, options)          ← URL 이동
+- page.click(selector)             ← 요소 클릭
+- page.fill(selector, value)       ← 입력란에 텍스트 입력
+- page.locator(selector)           ← 요소 탐색 (Locator 객체 반환)
+- page.waitForSelector(selector)   ← 요소가 나타날 때까지 대기
+- page.waitForNavigation()         ← 페이지 이동 완료까지 대기
+- page.screenshot(options)         ← 스크린샷 저장
+- page.evaluate(fn)                ← 브라우저 내 JavaScript 실행
+- page.selectOption(selector, value) ← 드롭다운 선택
+- page.check(selector)             ← 체크박스 체크
+- page.uncheck(selector)           ← 체크박스 해제
+- page.hover(selector)             ← 요소에 마우스 오버
+- page.keyboard.press(key)         ← 키보드 입력
+- page.url()                       ← 현재 URL 반환
+- page.title()                     ← 현재 페이지 타이틀 반환
+- page.reload()                    ← 페이지 새로고침
+
+### locator 객체
+- locator.click()
+- locator.fill(value)
+- locator.getText()
+- locator.isVisible()
+- locator.isEnabled()
+- locator.waitFor()
+
+### expect 검증
+- expect(locator).toBeVisible()
+- expect(locator).toBeHidden()
+- expect(locator).toBeEnabled()
+- expect(locator).toBeDisabled()
+- expect(locator).toHaveText(text)
+- expect(locator).toContainText(text)
+- expect(locator).toHaveValue(value)
+- expect(page).toHaveURL(url)
+- expect(page).toHaveTitle(title)
+
+## 코드 작성 규칙
+
+### 공통
+- 모든 파일은 ES Module 방식 사용 (import/export)
+- async/await 패턴 사용 (Promise.then 사용 금지)
+- 에러 발생 시 스크린샷을 자동 저장한 뒤 에러를 throw
+- 스크린샷 저장 경로: reports/(타임스탬프)_(테스트명).png
+
+### browser.js
+- Puppeteer launch 시 headless: false 기본값 (화면 보이게 실행)
+- executablePath는 Chrome → Edge 순으로 자동 탐색
+- 브라우저 인스턴스는 싱글턴으로 관리
+
+### page.js
+- 모든 동작 전 요소가 나타날 때까지 자동 대기 (기본 타임아웃: 10초)
+- 실패 시 해당 시점 스크린샷 자동 저장
+
+### fixtures.js
+- Vitest의 beforeAll/afterAll을 활용
+- 테스트 시작 시 브라우저 자동 실행
+- 테스트 종료 시 브라우저 자동 종료
+- 각 테스트(it) 시작 전 새 페이지(탭) 생성
+
+### Page Object (pages/ 폴더)
+- 클래스명: (화면명)Page (예: LoginPage, DashboardPage)
+- 생성자에서 page 객체를 인자로 받음
+- 화면의 셀렉터는 클래스 상단에 상수로 모아서 정의
+- 사용자 행동(동작) 단위로 메서드 작성 (예: login(), clickSubmit())
+
+### 테스트 스크립트 (tests/ 폴더)
+- 파일명: (화면명).spec.js
+- describe 블록으로 화면 단위 그룹화
+- it 블록으로 시나리오 단위 구분
+- 테스트 데이터는 파일 상단에 상수로 정의
+- Page Object를 활용하여 테스트 로직과 화면 조작을 분리
+
+## 테스트 작성 예시 구조 (참고용)
+```javascript
+// tests/login.spec.js 예시 구조
+import { describe, it, beforeAll, afterAll } from 'vitest'
+import { createBrowser } from '../src/core/fixtures.js'
+import { expect } from '../src/core/expect.js'
+import { LoginPage } from '../pages/LoginPage.js'
+
+describe('로그인 화면', () => {
+  let ctx
+
+  beforeAll(async () => { ctx = await createBrowser() })
+  afterAll(async () => { await ctx.browser.close() })
+
+  it('정상 로그인 시 대시보드로 이동', async () => {
+    const loginPage = new LoginPage(ctx.page)
+    await loginPage.goto()
+    await loginPage.login('user', 'pass')
+    await expect(ctx.page).toHaveURL('/dashboard')
+  })
+})
+```
+
+## 주의사항
+- npm registry 접근 불가 환경 — 추가 패키지 설치 금지
+- 현재 설치된 패키지(puppeteer, vitest, @vitest/ui)만 사용
+- Chromium 자동 다운로드 금지 (PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true 적용됨)
+- Python, Node.js 외 런타임 사용 금지
