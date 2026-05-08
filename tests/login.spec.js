@@ -1,117 +1,71 @@
-import { describe, it, beforeAll, afterAll } from 'vitest'
-import { createBrowser } from '../src/core/fixtures.js'
+import { describe, test, beforeAll, afterAll } from 'vitest'
+import config from '../config.js'
+import { createBrowser, saveSession } from '../src/core/fixtures.js'
 import { expect } from '../src/core/expect.js'
-import { LoginPage } from '../pages/LoginPage.js'
 
-const TEST_DATA = {
-  url: 'http://localhost:4000/#/login',
-  success: { id: 'admin', pw: 'admin', expectedPath: '/#/dashboard' },
-  missingPassword: {
-    id: 'admin',
-    expectedMessages: ['비밀번호를 입력해주세요', '该项为必填项'],
-  },
-  invalidCredentials: {
-    id: 'not-exist',
-    pw: 'not-exist',
-    expectedMessages: ['아이디 또는 비밀번호가 올바르지 않습니다', '账号或密码错误'],
-  },
-}
+/** @type {import('../src/core/page.js').Page | null} */
+let page = null
+/** @type {any} */
+let browser = null
 
-function includesAny(actual, expectedMessages) {
-  return expectedMessages.some((m) => String(actual).includes(String(m)))
-}
+// TODO: 셀렉터 확인 필요 — 실제 SSO 화면에 맞게 값을 채운 뒤 실행하세요.
+const SSO_USER_SELECTOR = null
+const SSO_PASSWORD_SELECTOR = null
+const SSO_LOGIN_BUTTON_SELECTOR = null
 
-describe('로그인 화면', () => {
-  let browser
+const serviceUrl = config.serviceUrl[config.mode]
 
+describe('로그인', () => {
   beforeAll(async () => {
     const ctx = await createBrowser()
     browser = ctx.browser
-    // beforeAll에서 열린 탭은 닫고(리소스 절약), 브라우저만 유지
-    if (ctx.page._context) await ctx.page._context.close()
-    else await ctx.page._page.close()
-  }, 30_000)
+    page = ctx.page
+  })
+
+  test('SSO 로그인', async () => {
+    if (!SSO_USER_SELECTOR || !SSO_PASSWORD_SELECTOR || !SSO_LOGIN_BUTTON_SELECTOR) {
+      throw new Error(
+        'login.spec.js 상단의 SSO_USER_SELECTOR, SSO_PASSWORD_SELECTOR, SSO_LOGIN_BUTTON_SELECTOR를 설정하세요. (TODO 주석 참고)',
+      )
+    }
+
+    // 1. page.goto(serviceUrl)로 이동
+    await page.goto(serviceUrl, { waitUntil: 'domcontentloaded' })
+
+    // 2. SSO 로그인 페이지로 리다이렉트 대기
+    // TODO: 셀렉터 확인 필요 — 예: URL/host 조건, 또는 로그인 폼 루트에 waitForSelector 추가
+    // (아래 fill/click이 해당 요소까지 대기한다면 별도 대기는 생략 가능)
+
+    // 3. 사용자 ID 입력
+    // TODO: 셀렉터 확인 필요 (data-bind 우선 권장)
+    await page.fill(SSO_USER_SELECTOR, process.env.SSO_USER_ID ?? '')
+
+    // 4. 비밀번호 입력
+    // TODO: 셀렉터 확인 필요 (data-bind 우선 권장)
+    await page.fill(SSO_PASSWORD_SELECTOR, process.env.SSO_USER_PW ?? '')
+
+    // 5. 로그인 버튼 클릭
+    // TODO: 셀렉터 확인 필요 (data-bind 우선 권장)
+    await page.click(SSO_LOGIN_BUTTON_SELECTOR)
+
+    // 6. 로그인 후 serviceUrl로 리다이렉트 완료 대기
+    // 7. expect(page).toHaveURL(serviceUrl) 검증 (URL 안정화까지 폴링)
+    await expect(page).toHaveURL(serviceUrl)
+  })
 
   afterAll(async () => {
-    if (!browser) return
-    await browser.close()
-    browser = null
-  }, 30_000)
-
-  it('정상 로그인 시 대시보드로 이동', async () => {
-    const ctx = await createBrowser()
-    try {
-      const loginPage = new LoginPage(ctx.page)
-
-      await loginPage.goto()
-      await loginPage.login(TEST_DATA.success.id, TEST_DATA.success.pw)
-
-      await expect(ctx.page).toHaveURL(TEST_DATA.success.expectedPath)
-    } finally {
-      try {
-        if (ctx.page._context) await ctx.page._context.close()
-        else await ctx.page._page.close()
-      } catch {
-        // 이미 닫힌 경우 무시
+    if (page) {
+      const cookies = await page.cookies()
+      if (cookies.length === 0) {
+        console.warn('[login] 저장할 쿠키가 없습니다. 로그인 테스트를 확인하세요.')
+      } else {
+        saveSession(cookies)
       }
     }
-  })
-
-  it('비밀번호 없이 로그인 시 경고 문구 표시', async () => {
-    const ctx = await createBrowser()
-    try {
-      const loginPage = new LoginPage(ctx.page)
-
-      await loginPage.goto()
-      await loginPage.fillId(TEST_DATA.missingPassword.id)
-      await loginPage.clickLogin()
-
-      const actual = await loginPage.waitForErrorMessage()
-      if (!includesAny(actual, TEST_DATA.missingPassword.expectedMessages)) {
-        throw new Error(
-          [
-            '[로그인] 비밀번호 미입력 오류 메시지 불일치',
-            `기대값(중 하나): ${JSON.stringify(TEST_DATA.missingPassword.expectedMessages)}`,
-            `실제값: ${JSON.stringify(actual)}`,
-          ].join('\n'),
-        )
-      }
-    } finally {
-      try {
-        if (ctx.page._context) await ctx.page._context.close()
-        else await ctx.page._page.close()
-      } catch {
-        // 이미 닫힌 경우 무시
-      }
+    if (browser) {
+      await browser.close()
+      browser = null
     }
-  })
-
-  it('존재하지 않는 계정으로 로그인 시 오류 문구 표시', async () => {
-    const ctx = await createBrowser()
-    try {
-      const loginPage = new LoginPage(ctx.page)
-
-      await loginPage.goto()
-      await loginPage.login(TEST_DATA.invalidCredentials.id, TEST_DATA.invalidCredentials.pw)
-
-      const actual = await loginPage.waitForErrorMessage()
-      if (!includesAny(actual, TEST_DATA.invalidCredentials.expectedMessages)) {
-        throw new Error(
-          [
-            '[로그인] 잘못된 계정 오류 메시지 불일치',
-            `기대값(중 하나): ${JSON.stringify(TEST_DATA.invalidCredentials.expectedMessages)}`,
-            `실제값: ${JSON.stringify(actual)}`,
-          ].join('\n'),
-        )
-      }
-    } finally {
-      try {
-        if (ctx.page._context) await ctx.page._context.close()
-        else await ctx.page._page.close()
-      } catch {
-        // 이미 닫힌 경우 무시
-      }
-    }
+    page = null
   })
 })
-

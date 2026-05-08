@@ -1,4 +1,7 @@
 export const config = {
+  // 로그인 테스트 후 발급된 JWT 쿠키를 저장할 파일 경로
+  sessionPath: './fixtures/.session.json',
+
   // 1) Edge 실행 경로 (개발자가 직접 입력)
   // 예: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
   edgeExecutablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',

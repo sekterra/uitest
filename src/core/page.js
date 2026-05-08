@@ -180,4 +180,18 @@ export class Page {
       return await this._page.reload({ ...options, timeout })
     })
   }
+
+  // 현재 페이지의 쿠키 목록 반환
+  async cookies() {
+    return await this._withScreenshotOnError('cookies', async () => {
+      return await this._page.cookies()
+    })
+  }
+
+  // 페이지에 쿠키 주입 (인증 세션 복원 시 사용)
+  async setCookie(...cookies) {
+    return await this._withScreenshotOnError('setCookie', async () => {
+      return await this._page.setCookie(...cookies)
+    })
+  }
 }

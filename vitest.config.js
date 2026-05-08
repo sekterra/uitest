@@ -1,3 +1,5 @@
+import LoginFirstSequencer from './sequencer.js'
+
 export default {
   test: {
     testTimeout: 30000,
@@ -5,6 +7,9 @@ export default {
     reporters: ['verbose', 'html'],
     outputFile: {
       html: './reports/result.html'
-    }
+    },
+    sequence: {
+      sequencer: LoginFirstSequencer,
+    },
   }
 }
